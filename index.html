@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Timber Master - WAD Control Edition</title>
+    <style>
+        :root {
+            --p1-color: #3498db;
+            --p2-color: #e67e22;
+            --bg-color: #0a0a1a;
+            --tree-color: #5d4037;
+            --tree-border: #3e2723;
+        }
+
+        body { 
+            margin: 0; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            background: var(--bg-color); 
+            font-family: 'Pretendard', sans-serif; 
+            overflow: hidden; 
+            color: white; 
+        }
+        
+        #game-container { 
+            display: flex; 
+            width: 95vw; 
+            max-width: 1100px;
+            height: 90vh; 
+            background: #16213e; 
+            border-radius: 20px; 
+            box-shadow: 0 0 50px rgba(0,0,0,0.8); 
+            border: 4px solid #1f4068; 
+            position: relative; 
+            overflow: hidden; 
+        }
+        
+        .player-side { 
+            flex: 1; 
+            position: relative; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            border-right: 2px solid #1f4068; 
+            padding-top: 2vh; 
+        }
+        .player-side:last-child { border-right: none; }
+
+        .header-ui { height: 15vh; text-align: center; z-index: 10; pointer-events: none; }
+        .score { font-size: min(4vw, 40px); font-weight: 900; color: #f1c40f; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .status { color: #ff4757; height: 30px; font-size: 18px; font-weight: bold; margin-top: 5px; }
+        .guide { color: #8892b0; font-size: 13px; margin-top: 5px; opacity: 0.8; letter-spacing: 0.5px; }
+
+        .tree-area { position: absolute; bottom: 0; width: 100%; height: 75vh; display: flex; justify-content: center; overflow: hidden; }
+        .tree-container { position: absolute; bottom: 80px; width: 150px; display: flex; flex-direction: column-reverse; z-index: 2; }
+        
+        .log { 
+            width: 150px; 
+            height: 20vh;
+            max-height: 200px;
+            background: var(--tree-color); 
+            border: 6px solid var(--tree-border); 
+            border-radius: 15px; 
+            box-sizing: border-box; 
+            position: relative; 
+            margin-bottom: 2px; 
+            box-shadow: inset 0 0 40px rgba(0,0,0,0.6);
+            transition: transform 0.2s ease-out, opacity 0.2s;
+        }
+        
+        .player { 
+            position: absolute; bottom: 80px; width: 70px; height: 110px; 
+            z-index: 5; transition: transform 0.1s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+        }
+        .char-body { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; }
+        .head { width: 40px; height: 40px; background: #ffdbac; border-radius: 50%; z-index: 2; }
+        .torso { width: 45px; height: 60px; background: var(--p-color); border-radius: 10px; margin-top: -5px; }
+        
+        .arm { 
+            position: absolute; width: 45px; height: 14px; background: #ffdbac; 
+            top: 45px; border-radius: 10px; transition: transform 0.08s;
+            display: flex; align-items: center; z-index: 3;
+        }
+        .axe { position: absolute; font-size: 50px; top: -25px; pointer-events: none; }
+
+        .pos-left { transform: translateX(-150px); }
+        .pos-left .arm { right: -30px; transform-origin: left center; }
+        .pos-left .axe { right: -35px; transform: rotate(-20deg); }
+        .pos-left.swinging .arm { transform: rotate(-70deg); }
+
+        .pos-right { transform: translateX(150px); }
+        .pos-right .arm { left: -30px; transform-origin: right center; }
+        .pos-right .axe { left: -35px; transform: rotate(20deg) scaleX(-1); } 
+        .pos-right.swinging .arm { transform: rotate(70deg); }
+
+        #p1-char { --p-color: var(--p1-color); }
+        #p2-char { --p-color: var(--p2-color); }
+
+        .log.bug-left::after, .log.bug-right::after { content: '🐛'; position: absolute; font-size: 50px; top: 40%; }
+        .log.bug-left::after { left: -85px; }
+        .log.bug-right::after { right: -85px; }
+
+        @keyframes shake { 0% { transform: translate(3px, 2px); } 100% { transform: translate(-3px, -2px); } }
+        .stunned { filter: grayscale(1) contrast(1.5); animation: shake 0.1s infinite; }
+
+        .log.chopped-left { transform: translateX(600px) translateY(-150px) rotate(200deg); opacity: 0; }
+        .log.chopped-right { transform: translateX(-600px) translateY(-150px) rotate(-200deg); opacity: 0; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="player-side" id="p1-side">
+        <div class="header-ui">
+            <div class="score">P1: <span id="p1-remain">100</span></div>
+            <div class="status" id="p1-status"></div>
+            <div class="guide">A, D: 이동 / <b>W: 나무베기</b></div>
+        </div>
+        <div class="tree-area">
+            <div class="tree-container" id="p1-tree"></div>
+            <div class="player pos-left" id="p1-char">
+                <div class="char-body">
+                    <div class="head"></div>
+                    <div class="torso"></div>
+                    <div class="arm"><span class="axe">🪓</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="player-side" id="p2-side">
+        <div class="header-ui">
+            <div class="score">P2: <span id="p2-remain">100</span></div>
+            <div class="status" id="p2-status"></div>
+            <div class="guide">←, →: 이동 / <b>Enter: 나무베기</b></div>
+        </div>
+        <div class="tree-area">
+            <div class="tree-container" id="p2-tree"></div>
+            <div class="player pos-right" id="p2-char">
+                <div class="char-body">
+                    <div class="head"></div>
+                    <div class="torso"></div>
+                    <div class="arm"><span class="axe">🪓</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const WIN_SCORE = 100;
+    
+    const p1 = { id: 1, pos: 'left', remain: WIN_SCORE, tree: [], stunned: false, el: document.getElementById('p1-char'), treeEl: document.getElementById('p1-tree'), statusEl: document.getElementById('p1-status'), remainEl: document.getElementById('p1-remain') };
+    const p2 = { id: 2, pos: 'right', remain: WIN_SCORE, tree: [], stunned: false, el: document.getElementById('p2-char'), treeEl: document.getElementById('p2-tree'), statusEl: document.getElementById('p2-status'), remainEl: document.getElementById('p2-remain') };
+
+    function createTree(player) {
+        player.tree = [];
+        let lastWasBug = false;
+        for (let i = 0; i < WIN_SCORE; i++) {
+            let bug = 'none';
+            if (i > 2 && !lastWasBug && Math.random() > 0.5) {
+                bug = Math.random() > 0.5 ? 'left' : 'right';
+                lastWasBug = true;
+            } else { bug = 'none'; lastWasBug = false; }
+            player.tree.push(bug);
+        }
+        renderTree(player);
+    }
+
+    function renderTree(player) {
+        player.treeEl.innerHTML = '';
+        player.tree.slice(0, 4).forEach((bugType) => {
+            const log = document.createElement('div');
+            log.className = 'log';
+            if (bugType === 'left') log.classList.add('bug-left');
+            if (bugType === 'right') log.classList.add('bug-right');
+            player.treeEl.appendChild(log);
+        });
+        player.remainEl.innerText = player.remain;
+    }
+
+    function move(player, side) {
+        if (player.stunned || player.remain <= 0) return;
+        player.pos = side;
+        player.el.className = `player pos-${side}`;
+        checkBug(player);
+    }
+
+    function checkBug(player) {
+        if (player.tree[0] === player.pos) {
+            applyStun(player);
+            return true;
+        }
+        return false;
+    }
+
+    function chop(player) {
+        if (player.stunned || player.remain <= 0) return;
+        if (checkBug(player)) return;
+
+        player.el.classList.add('swinging');
+        setTimeout(() => player.el.classList.remove('swinging'), 80);
+
+        const firstLog = player.treeEl.querySelector('.log:first-child');
+        if (firstLog) {
+            firstLog.classList.add(player.pos === 'left' ? 'chopped-left' : 'chopped-right');
+        }
+
+        setTimeout(() => {
+            player.tree.shift();
+            player.remain--;
+            renderTree(player);
+            checkBug(player);
+
+            if (player.remain <= 0) {
+                alert(`🏆 Player ${player.id} Victory!`);
+                location.reload();
+            }
+        }, 50);
+    }
+
+    function applyStun(player) {
+        if (player.stunned) return;
+        player.stunned = true;
+        player.el.classList.add('stunned');
+        player.statusEl.innerText = "💥 BUG ATTACK!";
+        setTimeout(() => {
+            player.stunned = false;
+            player.el.classList.remove('stunned');
+            player.statusEl.innerText = "";
+        }, 1200);
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if(["Space", "ArrowUp", "ArrowDown", "Tab"].includes(e.code)) e.preventDefault();
+        
+        const key = e.key.toLowerCase();
+        
+        // Player 1 조작 (A, W, D)
+        if (key === 'a') move(p1, 'left');
+        if (key === 'd') move(p1, 'right');
+        if (key === 'w') chop(p1); // Shift -> W로 변경
+        
+        // Player 2 조작 (Arrows, Enter)
+        if (key === 'arrowleft') move(p2, 'left');
+        if (key === 'arrowright') move(p2, 'right');
+        if (key === 'enter') chop(p2);
+    });
+
+    createTree(p1);
+    createTree(p2);
+</script>
+
+</body>
+</html>
